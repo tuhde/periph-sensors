@@ -22,7 +22,8 @@ jobs:
       - run: python3 python/tests/run.py
 
   micropython:
-    runs-on: ubuntu-latest
+    # MicroPython 1.25 does not build with the GCC 15 of newer images.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
