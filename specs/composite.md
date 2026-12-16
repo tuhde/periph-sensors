@@ -27,8 +27,9 @@ Each `read()`:
    `good >= recover_after`.
 
 Result: `ERROR` with `NOT_READY` if nothing could be fused. `SUSPECT` if exactly two sources
-were fused and they differ by more than `max_deviation` (which one is wrong is unknown).
-Otherwise `OK`. `t_ms` is the oldest among the fused readings.
+were fused, `max_deviation` is set and they differ by more than `max_deviation` (which one is
+wrong is unknown). Otherwise `OK`; in particular, with `max_deviation=None` there is no
+disagreement check. `t_ms` is the oldest among the fused readings.
 
 `health()` returns per source: `state` (`OK`, `SUSPECT` while `bad > 0`, `EXCLUDED`), `bad`,
 `good`, `last_error`.
@@ -46,8 +47,11 @@ worst input quality. `t_ms` is the oldest input time. An exception or NaN from `
 `clock()` returns ms in the domain of `ticks_ms`; `sleep(ms)` blocks for an integer number of
 ms. Both are injectable, and `Poller` uses no other source of time. `period_s <= 0` raises.
 
-The period in ms is `p = ceil(1000 · max(period_s, source.min_interval()))`. Acquisition `k`
-is due at `t0 + k·p`, so timing does not drift:
+The period in ms is `p = max(1, ceil(x − 0.001))` with
+`x = 1000 · max(period_s, source.min_interval())`. The tolerance of 0.001 ms keeps binary
+rounding from adding a whole millisecond. It is absolute: a relative tolerance would shorten
+long periods (3600 s must give `p = 3600000`). Acquisition `k` is due at `t0 + k·p`, so
+timing does not drift:
 
 - `t0 = clock()` at the first `next()`, not at construction. Slot 0 is acquired immediately.
 - `Poller` stores the current due time `due` (initially `t0`) and advances it with
