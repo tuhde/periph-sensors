@@ -22,9 +22,26 @@ Each `read()`:
    (`Σw·x / Σw`).
 5. **Count:** a source that is not a candidate or is an outlier gets `bad += 1`, `good = 0`;
    otherwise `bad = 0`, and `good += 1`. An excluded source counts as good only if it is a
-   candidate and within `max_deviation` of the fused value (any candidate if unset).
+   candidate and, if `max_deviation` is set, within `max_deviation` of the **reference** (see
+   below); without a reference it does not count as good.
 6. A source is **excluded** when `bad >= fail_after` and **readmitted** when
    `good >= recover_after`.
+
+### Reference for readmission
+
+The reference is the fused value, except when all sources were excluded at the start of the
+`read()`. Then nothing is fused, and without a rule of its own no source could return.
+
+Each source has a flag `disagreed`, initially false. It is set when the source is a candidate
+and either is an outlier in step 3, or is excluded and does not count as good while a value was
+fused. It is cleared when the source counts as good. While all sources are excluded:
+
+- If there are candidates without `disagreed`, the reference is their median, and candidates
+  with `disagreed` do not count as good. Sources that only failed to answer can therefore
+  return, also one by one.
+- Otherwise the reference is the median of all candidates, but only if more than half of all
+  sources are candidates within `max_deviation` of it. A source that was excluded for
+  disagreeing is therefore never readmitted just because it is the only one answering.
 
 Result: `ERROR` with `NOT_READY` if nothing could be fused. `SUSPECT` if exactly two sources
 were fused, `max_deviation` is set and they differ by more than `max_deviation` (which one is
