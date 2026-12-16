@@ -559,6 +559,60 @@ def test_redundant_excluded_must_agree_to_recover():
         assert states(r)[2] == "EXCLUDED"
 
 
+def test_redundant_recovers_after_common_outage():
+    for dev in (None, 1.0):
+        r = redundant([[E.BUS] * 3 + [20.0] * 4] * 3, max_deviation=dev)
+        for _ in range(3):
+            r.read()
+        assert states(r) == ["EXCLUDED"] * 3
+        for _ in range(4):
+            last = r.read()
+        assert (last.quality, last.value) == (ps.Quality.OK, 20.0), dev
+        assert states(r) == ["OK"] * 3
+
+
+def test_redundant_single_source_recovers():
+    r = redundant([[E.BUS] * 3 + [20.0] * 4], max_deviation=1.0)
+    for _ in range(7):
+        last = r.read()
+    assert (last.quality, last.value) == (ps.Quality.OK, 20.0)
+
+
+def test_redundant_recovers_with_one_source_dead():
+    r = redundant([[E.BUS] * 3 + [20.0] * 4, [E.BUS] * 7], max_deviation=1.0)
+    for _ in range(7):
+        last = r.read()
+    assert (last.quality, last.value) == (ps.Quality.OK, 20.0)
+    assert states(r) == ["OK", "EXCLUDED"]
+
+
+def test_redundant_broken_source_is_not_readmitted_alone():
+    good = [20.0] * 5 + [E.BUS] * 10 + [20.0] * 20
+    r = redundant([good, good, [80.0] * 35], max_deviation=1.0)
+    for k in range(35):
+        x = r.read()
+        assert x.quality == ps.Quality.ERROR or x.value == 20.0, (k, x)
+        if k >= 2:
+            assert states(r)[2] == "EXCLUDED", k
+    assert states(r) == ["OK", "OK", "EXCLUDED"]
+
+
+def test_redundant_disagreeing_majority_recovers():
+    r = redundant([[20.0], [20.0], [80.0]], max_deviation=1.0, recover_after=1)
+    r._excluded = [True] * 3
+    r._disagreed = [True] * 3
+    r.read()
+    assert states(r)[:2] == ["OK", "OK"] and states(r)[2] == "EXCLUDED"
+
+
+def test_redundant_disagreeing_without_majority_stays_out():
+    r = redundant([[20.0], [50.0], [80.0]], max_deviation=1.0, recover_after=1)
+    r._excluded = [True] * 3
+    r._disagreed = [True] * 3
+    assert r.read().error is E.NOT_READY
+    assert states(r) == ["EXCLUDED"] * 3
+
+
 def test_redundant_two_disagree():
     assert redundant([[20.0], [30.0]], max_deviation=1.0).read().quality == ps.Quality.SUSPECT
     assert redundant([[20.0], [30.0]]).read().quality == ps.Quality.OK

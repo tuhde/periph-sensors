@@ -98,6 +98,7 @@ class RedundantSensor(_Combined):
         self._good = [0] * n
         self._excluded = [False] * n
         self._last_error = [None] * n
+        self._disagreed = [False] * n
 
     def quantities(self):
         return [(self._quantity, "")]
@@ -123,6 +124,19 @@ class RedundantSensor(_Combined):
             weight += self._weights[i]
         return total / weight
 
+    def _recovery_reference(self, readings, cand):
+        """Value to judge excluded sources by while all sources are excluded, or None."""
+        trusted = [r.value for i, r in enumerate(readings) if cand[i] and not self._disagreed[i]]
+        if trusted:
+            return _median(trusted)
+        values = [r.value for i, r in enumerate(readings) if cand[i]]
+        if values:
+            m = _median(values)
+            agreeing = len([v for v in values if abs(v - m) <= self._max_dev])
+            if 2 * agreeing > len(readings):
+                return m
+        return None
+
     def read(self):
         readings = [s.read() for s in self._sources]
         now = self._clock()
@@ -135,6 +149,11 @@ class RedundantSensor(_Combined):
             outliers = [i for i in active if abs(readings[i].value - m) > self._max_dev]
         used = [i for i in active if i not in outliers]
         value = self._fuse(readings, used) if used else None
+        reference = value
+        trusted_only = False
+        if self._max_dev is not None and all(self._excluded):
+            reference = self._recovery_reference(readings, cand)
+            trusted_only = any(cand[i] and not self._disagreed[i] for i in range(n))
 
         for i in range(n):
             if readings[i].error is not None:
@@ -143,13 +162,17 @@ class RedundantSensor(_Combined):
                 good = i in used
             else:
                 good = cand[i] and (self._max_dev is None or (
-                    value is not None and abs(readings[i].value - value) <= self._max_dev))
+                    reference is not None and abs(readings[i].value - reference) <= self._max_dev
+                    and not (trusted_only and self._disagreed[i])))
             if good:
+                self._disagreed[i] = False
                 self._bad[i] = 0
                 self._good[i] += 1
                 if self._excluded[i] and self._good[i] >= self._recover_after:
                     self._excluded[i] = False
             else:
+                if cand[i] and (i in outliers or (self._excluded[i] and value is not None)):
+                    self._disagreed[i] = True
                 self._good[i] = 0
                 self._bad[i] += 1
                 if self._bad[i] >= self._fail_after:
