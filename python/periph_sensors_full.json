@@ -1,0 +1,12 @@
+{
+  "urls": [
+    ["periph_sensors/_composite_full.py", "periph_sensors/_composite_full.py"],
+    ["periph_sensors/_filters_full.py", "periph_sensors/_filters_full.py"],
+    ["periph_sensors/_health.py", "periph_sensors/_health.py"],
+    ["periph_sensors/_source_full.py", "periph_sensors/_source_full.py"]
+  ],
+  "deps": [
+    ["github:tuhde/periph-sensors/python/periph_sensors.json", "latest"]
+  ],
+  "version": "0.1.0"
+}

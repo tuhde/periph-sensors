@@ -19,15 +19,24 @@ T = ps.Quantity.TEMPERATURE
 NAN = float("nan")
 
 FILTERS = {
+    "deadband": lambda p: ps.Deadband(**p),
+    "deadband_fixed": lambda p: ps.DeadbandFixed(**p),
+    "decimate": lambda p: ps.Decimate(**p),
     "ema": lambda p: ps.Ema(**p),
+    "ema_fixed": lambda p: ps.EmaFixed(**p),
+    "hampel": lambda p: ps.Hampel(**p),
+    "hysteresis": lambda p: ps.Hysteresis(**p),
+    "mean": lambda p: ps.Mean(**p),
+    "mean_fixed": lambda p: ps.MeanFixed(**p),
     "median": lambda p: ps.Median(**p),
+    "median_fixed": lambda p: ps.MedianFixed(**p),
+    "rate_limiter": lambda p: ps.RateLimiter(**p),
+    "rate_limiter_fixed": lambda p: ps.RateLimiterFixed(**p),
+    "resample": lambda p: ps.Resample(**p),
+    "stats": lambda p: ps.Stats(**p),
+    "trend": lambda p: ps.Trend(**p),
+    "trimmed_mean": lambda p: ps.TrimmedMean(**p),
 }
-# Vector files of filters that belong to the Full stage (issue #3).
-SKIPPED = (
-    "deadband", "deadband_fixed", "decimate", "ema_fixed", "hampel", "hysteresis", "mean",
-    "mean_fixed", "median_fixed", "rate_limiter", "rate_limiter_fixed", "resample", "stats",
-    "trend", "trimmed_mean",
-)
 
 
 def raises(exc, fn, *args, **kwargs):
@@ -38,30 +47,46 @@ def raises(exc, fn, *args, **kwargs):
     raise AssertionError("expected %s" % exc.__name__)
 
 
+def check_value(got, want, exact, where):
+    if want is None:
+        assert got != got, where
+    elif exact:
+        assert isinstance(got, int) and got == want, (where, got)
+    else:
+        assert abs(got - want) <= max(1e-9, 1e-9 * abs(want)), (where, got)
+
+
 def test_golden_vectors():
     d = HERE + "/../../testvectors/filters"
     seen = 0
     for name in sorted(os.listdir(d)):
         stem = name.rsplit(".", 1)[0]
+        assert stem in FILTERS, "filter not implemented: " + stem
         with open(d + "/" + name) as f:
             data = json.load(f)
-        if stem in SKIPPED:
-            continue
-        assert stem in FILTERS, "filter not implemented and not skipped: " + stem
+        exact = data["arithmetic"] == "fixed"
         for case in data["cases"]:
             flt = FILTERS[stem](case["params"])
             assert len(case["input"]) == len(case["output"])
             for _ in range(2):  # second pass checks reset()
                 for i, o in zip(case["input"], case["output"]):
                     y = flt.update(NAN if i["x"] is None else i["x"], i["t"])
-                    want = o["y"]
-                    if want is None:
-                        assert y != y, (stem, case["name"], i, y)
-                    else:
-                        assert abs(y - want) <= max(1e-9, 1e-9 * abs(want)), (stem, case["name"], i, y)
+                    where = (stem, case["name"], i)
+                    if isinstance(o, list):
+                        assert [t for t, _ in y] == [e["t"] for e in o], (where, y)
+                        for (_, got), e in zip(y, o):
+                            check_value(got, e["y"], False, where)
+                        continue
+                    check_value(y, o["y"], exact, where)
+                    if o["y"] is not None:
+                        assert flt.suspect == o["suspect"], where
+                    if "count" in o:
+                        assert flt.count == o["count"], where
+                        for k in ("mean", "variance", "min", "max"):
+                            check_value(getattr(flt, k), o[k], False, (where, k))
                 flt.reset()
         seen += 1
-    assert seen == len(FILTERS)
+    assert seen == len(FILTERS) == 17
 
 
 def test_filter_parameters():
@@ -179,6 +204,9 @@ class Scripted(ps.ScalarSource):
     def __init__(self, interval, samples):
         self.interval = interval
         self.samples = list(samples)
+
+    def quantities(self):
+        return [(T, "")]
 
     def min_interval(self):
         return self.interval
@@ -353,6 +381,283 @@ def test_poller_across_wrap():
         assert c.slept == [1000, 1000, 1000] and c.t == 1500
     finally:
         composite.ticks_add, composite.ticks_diff = saved
+
+
+def test_full_parameters():
+    bad = (
+        (ps.Mean, (0,)), (ps.TrimmedMean, (5, -1)), (ps.Hampel, (5, -1)), (ps.RateLimiter, (-1,)),
+        (ps.Deadband, (-1,)), (ps.Hysteresis, (8, 2)), (ps.Decimate, (0,)), (ps.Resample, (0,)),
+        (ps.Trend, (0,)), (ps.EmaFixed, (0,)), (ps.EmaFixed, (32769,)), (ps.MeanFixed, (0,)),
+        (ps.MedianFixed, (0,)), (ps.RateLimiterFixed, (-1,)), (ps.DeadbandFixed, (-1,)),
+    )
+    for cls, args in bad:
+        raises(ValueError, cls, *args)
+
+
+def test_hampel_wrapped_marks_suspect():
+    s = ps.Hampel(5, min_sigma=0.5)(ps.MockSource(T, [20.0, 20.1, 19.9, 35.0, 20.0]))
+    assert [s.read().quality for _ in range(5)] == [0, 0, 0, ps.Quality.SUSPECT, 0]
+
+
+def test_decimate_wrapped():
+    m = ps.MockSource(T, [1.0, E.BUS, 2.0, 6.0])
+    s = ps.Decimate(3)(m)
+    assert s.read().error is E.NOT_READY
+    assert s.read().error is E.BUS
+    assert s.read().error is E.NOT_READY
+    m.advance(40)
+    r = s.read()
+    assert (r.value, r.t_ms, r.quality) == (3.0, 40, ps.Quality.OK)
+
+
+def test_resample_wrapped_drains_before_reading():
+    s = ps.Resample(500)(Scripted(0.0, [(0.0, 0), (3.0, 1500), (9.0, 1600)]))
+    inner = s._source
+    assert (s.read().t_ms, len(inner.samples)) == (0, 2)
+    for t, v in ((500, 1.0), (1000, 2.0), (1500, 3.0)):
+        r = s.read()
+        assert r.t_ms == t and abs(r.value - v) < 1e-9 and len(inner.samples) == 1
+    assert s.read().error is E.NOT_READY and inner.samples == []
+
+
+def test_resample_long_gap_is_lazy():
+    f = ps.Resample(1)
+    s = f(Scripted(0.0, [(0.0, 0), (1.0, 100000000)]))
+    s.read()
+    assert s.read().t_ms == 1
+    assert s.read().t_ms == 2
+
+
+def test_rate_changer_quality():
+    class S(ps.ScalarSource):
+        def __init__(self, qualities):
+            self.items = [ps.Reading(1.0, T, i * 500, quality=q) for i, q in enumerate(qualities)]
+
+        def quantities(self):
+            return [(T, "")]
+
+        def read(self):
+            return self.items.pop(0)
+
+    s = ps.Decimate(2)(S([1, 0, 0, 0]))
+    assert [s.read().quality for _ in range(4)] == [3, 1, 3, 0]
+    s = ps.Resample(500)(S([0, 1, 0, 0]))
+    assert [s.read().quality for _ in range(4)] == [0, 1, 1, 0]
+
+
+def test_rate_changer_ignores_cached_repeat():
+    s = ps.Decimate(2)(Scripted(1.0, [(1.0, 0), (1.0, 0), (3.0, 1000)]))
+    assert s.read().error is E.NOT_READY
+    assert s.read().error is E.NOT_READY
+    assert s.read().value == 2.0
+
+
+def test_stuck_detector():
+    s = ps.StuckDetector(3)(ps.MockSource(T, [5.0, 5.0, E.BUS, 5.0, 6.0]))
+    assert [s.read().quality for _ in range(5)] == [0, 0, 3, 1, 0]
+
+
+def test_stuck_detector_epsilon():
+    s = ps.StuckDetector(3, epsilon=0.35)(ps.MockSource(T, [5.0, 5.2, 5.4, 5.5]))
+    assert [s.read().quality for _ in range(4)] == [0, 0, 0, 1]
+
+
+def test_stuck_detector_ignores_cached_repeat():
+    s = ps.StuckDetector(2)(Scripted(1.0, [(5.0, 0)] * 4 + [(5.0, 1000)]))
+    assert [s.read().quality for _ in range(5)] == [0, 0, 0, 0, 1]
+
+
+def test_vector_channel():
+    class Accel(ps.Sensor):
+        fail = False
+
+        def quantities(self):
+            return [(ps.Quantity.ACCELERATION, "")]
+
+        def _measure(self, t_ms):
+            if self.fail:
+                raise OSError(5)
+            return [ps.Reading((0.0, 0.0, 9.8), ps.Quantity.ACCELERATION, t_ms)]
+
+    a = Accel()
+    c = a.channel(ps.Quantity.ACCELERATION)
+    assert isinstance(c, ps.Vector3Source)
+    assert c.read().value == (0.0, 0.0, 9.8)
+    a.fail = True
+    v = c.read().value
+    assert len(v) == 3 and all(x != x for x in v)
+
+
+def test_image_source():
+    class Img(ps.ImageSource):
+        def width(self):
+            return 2
+
+        def height(self):
+            return 1
+
+        def read(self):
+            return ps.Reading([300.0, 301.0], T, 0)
+
+    i = Img()
+    assert (i.width(), i.height(), i.read().value) == (2, 1, [300.0, 301.0])
+    assert i.min_interval() == 0
+
+
+def redundant(columns, **kw):
+    return ps.RedundantSensor([ps.MockSource(T, c) for c in columns], clock=lambda: 0, **kw)
+
+
+def states(r):
+    return [h["state"] for h in r.health()]
+
+
+def test_redundant_strategies():
+    cols = [[1.0], [2.0], [6.0]]
+    assert redundant(cols).read().value == 2.0
+    assert redundant(cols, strategy="mean").read().value == 3.0
+    assert redundant(cols, strategy="weighted", weights=[1, 1, 2]).read().value == 3.75
+
+
+def test_redundant_arguments():
+    raises(ValueError, ps.RedundantSensor, [])
+    raises(ValueError, ps.RedundantSensor,
+           [ps.MockSource(T, []), ps.MockSource(ps.Quantity.PRESSURE, [])])
+    raises(ValueError, ps.RedundantSensor,
+           [ps.MockSource(ps.Quantity.CO2, []), ps.MockSource(ps.Quantity.CO2, [], "equivalent")])
+    raises(ValueError, redundant, [[1.0]], strategy="max")
+    raises(ValueError, redundant, [[1.0]], strategy="weighted")
+
+
+def test_redundant_excludes_and_readmits():
+    r = redundant([[20.0] * 9, [20.0] * 9, [E.BUS] * 3 + [20.0] * 6],
+                  fail_after=3, recover_after=3)
+    r.read()
+    assert states(r) == ["OK", "OK", "SUSPECT"]
+    r.read()
+    r.read()
+    assert states(r) == ["OK", "OK", "EXCLUDED"]
+    assert r.health()[2]["last_error"] is E.BUS
+    r.read()
+    r.read()
+    assert states(r)[2] == "EXCLUDED"
+    r.read()
+    assert states(r)[2] == "OK"
+
+
+def test_redundant_outlier():
+    r = redundant([[20.0], [20.2], [80.0]], strategy="mean", max_deviation=1.0)
+    assert abs(r.read().value - 20.1) < 1e-9
+    assert r.health()[2]["bad"] == 1
+
+
+def test_redundant_excluded_must_agree_to_recover():
+    r = redundant([[20.0] * 6, [20.0] * 6, [80.0] * 6], max_deviation=1.0,
+                  fail_after=1, recover_after=1)
+    for _ in range(6):
+        assert r.read().value == 20.0
+        assert states(r)[2] == "EXCLUDED"
+
+
+def test_redundant_two_disagree():
+    assert redundant([[20.0], [30.0]], max_deviation=1.0).read().quality == ps.Quality.SUSPECT
+    assert redundant([[20.0], [30.0]]).read().quality == ps.Quality.OK
+
+
+def test_redundant_nothing_to_fuse():
+    r = redundant([[E.BUS], [NAN], [float("inf")]]).read()
+    assert r.quality == ps.Quality.ERROR and r.error is E.NOT_READY
+
+
+def test_redundant_stale():
+    a, b = ps.MockSource(T, [1.0]), ps.MockSource(T, [3.0])
+    b.advance(5000)
+    r = ps.RedundantSensor([a, b], stale_after=2, clock=lambda: 5000)
+    assert r.read().value == 3.0
+
+
+def test_redundant_oldest_time():
+    a, b = ps.MockSource(T, [1.0]), ps.MockSource(T, [3.0])
+    a.advance(700)
+    b.advance(300)
+    assert ps.RedundantSensor([a, b], clock=lambda: 700).read().t_ms == 300
+
+
+def derived(fn, *columns):
+    return ps.DerivedSensor(fn, [ps.MockSource(T, c) for c in columns], ps.Quantity.POWER)
+
+
+def test_derived():
+    r = derived(lambda a, b: a * b, [3.0], [4.0]).read()
+    assert (r.value, r.quantity, r.quality) == (12.0, ps.Quantity.POWER, ps.Quality.OK)
+
+
+def test_derived_errors():
+    assert derived(lambda a, b: a, [1.0], [E.TIMEOUT]).read().error is E.TIMEOUT
+    assert derived(lambda a: a / 0, [1.0]).read().error is E.RANGE
+    assert derived(lambda a: NAN, [1.0]).read().error is E.RANGE
+
+
+def test_derived_worst_quality_and_oldest_time():
+    class S(ps.ScalarSource):
+        def __init__(self, t, q):
+            self.r = ps.Reading(1.0, T, t, quality=q)
+
+        def read(self):
+            return self.r
+
+    r = ps.DerivedSensor(lambda a, b: a + b, [S(900, ps.Quality.STALE), S(400, 1)], T).read()
+    assert (r.quality, r.t_ms) == (ps.Quality.STALE, 400)
+
+
+def scheduler(c, *periods):
+    s = ps.Scheduler(clock=c.now, sleep=c.sleep)
+    seen = []
+    for k, p in enumerate(periods):
+        s.add(ps.MockSource(T, [1.0] * 99), p, lambda r, k=k: seen.append((k, c.t)))
+    return s, seen
+
+
+def test_scheduler_independent_periods():
+    c = Clock()
+    s, seen = scheduler(c, 1.0, 2.5)
+    for _ in range(5):
+        c.sleep(int(s.run_once() * 1000 + 0.5))
+    assert seen == [(0, 0), (1, 0), (0, 1000), (0, 2000), (1, 2500), (0, 3000)]
+
+
+def test_scheduler_skips_missed_slots():
+    c = Clock()
+    s, seen = scheduler(c, 1.0)
+    s.run_once()
+    c.t = 3400
+    assert abs(s.run_once() - 0.6) < 1e-6
+    s.run_once()
+    assert seen == [(0, 0), (0, 3400)]
+
+
+def test_scheduler_across_wrap():
+    from periph_sensors import _composite_full as cf
+    saved = composite.ticks_add, cf.ticks_add, cf.ticks_diff
+    add, diff = model._make_ticks(1 << 29)
+    composite.ticks_add = cf.ticks_add = add
+    cf.ticks_diff = diff
+    try:
+        c = Clock((1 << 29) - 1500)
+        s, seen = scheduler(c, 1.0)
+        for _ in range(4):
+            c.sleep(int(s.run_once() * 1000 + 0.5))
+        assert c.slept == [1000] * 4 and len(seen) == 4
+    finally:
+        composite.ticks_add, cf.ticks_add, cf.ticks_diff = saved
+
+
+def test_scheduler_arguments():
+    s = ps.Scheduler(capacity=1)
+    raises(ValueError, s.run_once)
+    raises(ValueError, s.add, FakeSensor(), 0, print)
+    s.add(FakeSensor(), 1, print)
+    raises(ValueError, s.add, FakeSensor(), 1, print)
 
 
 failed = 0

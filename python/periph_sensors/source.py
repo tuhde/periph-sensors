@@ -41,7 +41,8 @@ class Sensor:
             readings = self._measure(now)
         except Exception as e:
             code = from_exception(e)
-            readings = [Reading(_NAN, q, now, c, Quality.ERROR, error=code)
+            readings = [Reading((_NAN, _NAN, _NAN) if q in _VECTORS else _NAN, q, now, c,
+                                Quality.ERROR, error=code)
                         for q, c in self.quantities()]
         self._last = readings
         self._last_t = now
@@ -62,7 +63,9 @@ class Sensor:
         """Release the source. Does not close the connection."""
 
     def channel(self, quantity, channel=""):
-        """Return a ScalarSource for one (quantity, channel) of this sensor.
+        """Return a source for one (quantity, channel) of this sensor.
+
+        It is a Vector3Source for vector quantities and a ScalarSource otherwise.
 
         Raises ValueError if the sensor does not provide the pair.
         """
@@ -70,7 +73,9 @@ class Sensor:
         if (quantity, channel) not in pairs:
             raise ValueError("sensor does not provide %s %r" % (quantity, channel))
         if quantity in _VECTORS:
-            raise NotImplementedError("Vector3Source is part of the Full stage")
+            from ._source_full import _VectorChannel
+
+            return _VectorChannel(self, pairs.index((quantity, channel)))
         return _Channel(self, pairs.index((quantity, channel)))
 
 
