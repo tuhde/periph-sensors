@@ -4,7 +4,7 @@
 
 | Code | Meaning | Typical cause in `periph` drivers |
 |---|---|---|
-| `NOT_READY` | no valid value yet | warm-up, no source left to fuse |
+| `NOT_READY` | no valid value yet | warm-up, no source left to fuse, exhausted `MockSource` |
 | `TIMEOUT` | the device did not answer in time | `TimeoutError`, `OSError` with `ETIMEDOUT` |
 | `BUS` | transfer or data integrity failure | `OSError`, CRC or checksum error, driver error classes |
 | `RANGE` | value outside the measurable range | overflow, `None`, NaN, invalid range status |

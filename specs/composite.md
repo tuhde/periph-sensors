@@ -42,9 +42,26 @@ worst input quality. `t_ms` is the oldest input time. An exception or NaN from `
 
 ## Poller (Minimal)
 
-`Poller(source, period_s)` iterates over readings. Acquisition `k` is due at `t0 + k·p`, with
-`p = max(period_s, source.min_interval())`, so timing does not drift. Missed slots are
-skipped, not caught up. A `Sensor` yields all its readings per slot.
+`Poller(source, period_s, clock=ticks_ms, sleep=<platform sleep>)` iterates over readings.
+`clock()` returns ms in the domain of `ticks_ms`; `sleep(ms)` blocks for an integer number of
+ms. Both are injectable, and `Poller` uses no other source of time. `period_s <= 0` raises.
+
+The period in ms is `p = ceil(1000 · max(period_s, source.min_interval()))`. Acquisition `k`
+is due at `t0 + k·p`, so timing does not drift:
+
+- `t0 = clock()` at the first `next()`, not at construction. Slot 0 is acquired immediately.
+- `Poller` stores the current due time `due` (initially `t0`) and advances it with
+  `ticks_add`. It never computes `k·p` from `t0`, so it keeps working across a wrap.
+- For each later slot: `due = ticks_add(due, p)`, then `late = ticks_diff(clock(), due)`.
+  If `late < 0`, call `sleep(-late)`. If `late >= p`, the fully elapsed slots are skipped:
+  `due = ticks_add(due, (late // p) · p)`. Then acquire.
+- Missed slots are not caught up: there is at most one acquisition per slot.
+
+Example, `p = 1000`, `t0 = 0`: if the consumer asks for the next slot at 3400, slots 1 and 2
+are skipped and slot 3 is acquired at once; the one after that is acquired at 4000.
+
+A `Sensor` yields all its readings per slot: they are yielded one by one, in the order of
+`quantities()`, and the next slot starts only after the last of them.
 
 ## Scheduler
 

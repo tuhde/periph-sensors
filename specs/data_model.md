@@ -47,8 +47,24 @@ for example `object`, `ambient`, `shunt`, `pm2_5`, `equivalent`, `uva`, `ch1`.
 
 Quality, from best to worst: `OK` < `SUSPECT` < `STALE` < `ERROR`. "Worst of" uses this order.
 
-`t_ms` wraps (MicroPython `ticks_ms` wraps at a port-defined period). Ages and differences are
-computed with the library's `ticks_diff(a, b)`, never by plain subtraction.
+## Time
+
+`t_ms` may wrap. All time arithmetic uses the library's helpers, never plain `+` or `-`:
+
+| Helper | Meaning |
+|---|---|
+| `ticks_ms()` | current monotonic time in ms |
+| `ticks_add(t, ms)` | `t` shifted by `ms`, wrapped to the platform's period |
+| `ticks_diff(a, b)` | signed `a − b`; with period `P`: `((a − b + P/2) mod P) − P/2` |
+
+| Python platform | Source | Period `P` |
+|---|---|---|
+| MicroPython | `time.ticks_ms`, `time.ticks_add`, `time.ticks_diff` | port-defined; delegate to `time` |
+| CircuitPython | `supervisor.ticks_ms` | 2^29 |
+| CPython | `time.monotonic_ns() // 1_000_000` | none; plain integer `+` and `−` |
+
+With a finite period, `ticks_diff` is only valid while the true difference is in
+`[−P/2, P/2)`. Callers must not compare times further apart.
 
 ## Unit helpers
 
