@@ -1,4 +1,4 @@
-"""Minimal-stage filters: Ema and Median. See specs/filters.md."""
+"""Filter base class and the Minimal-stage filters, Ema and Median. See specs/filters.md."""
 
 from .model import Quality, Reading
 from .source import ScalarSource
@@ -8,8 +8,11 @@ class Filter:
     """Base class of single-output filters.
 
     Subclasses implement _step(x, t_ms) and reset(). A filter is callable:
-    f(source) is f.filter(source).
+    f(source) is f.filter(source). A subclass sets suspect to True when the output
+    of the last update() must be marked SUSPECT.
     """
+
+    suspect = False
 
     def update(self, x, t_ms):
         """Consume one sample and return the output. NaN returns NaN, state untouched."""
@@ -51,8 +54,11 @@ class _Filtered(ScalarSource):
         if r.quality == Quality.ERROR:
             out = r
         else:
-            out = Reading(self._filter.update(r.value, r.t_ms), r.quantity, r.t_ms,
-                          r.channel, r.quality, r.t_wall, r.uncertainty, r.error)
+            y = self._filter.update(r.value, r.t_ms)
+            q = r.quality
+            if self._filter.suspect and y == y:
+                q = max(q, Quality.SUSPECT)
+            out = Reading(y, r.quantity, r.t_ms, r.channel, q, r.t_wall, r.uncertainty, r.error)
         self._t_ms = r.t_ms
         self._out = out
         return out
