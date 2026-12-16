@@ -41,3 +41,14 @@ A filter applied to a `ScalarSource` is again a `ScalarSource`:
 `MockSource(quantity, values, channel="")` returns the given values in order (an `ErrorCode`
 in the list produces an `ERROR` reading) with a caller-controlled clock. Tests and examples
 use it to run without hardware.
+
+| Method | Meaning |
+|---|---|
+| `now()` | current clock value in ms; starts at 0 |
+| `advance(ms)` | move the clock forward by `ms`, an integer `>= 0`, using `ticks_add`; a negative value raises |
+
+- The clock moves only through `advance`. `read()` does not move it, and its reading has
+  `t_ms = now()`.
+- `min_interval()` is 0: every `read()` consumes the next entry of `values`.
+- Once `values` is exhausted, every further `read()` returns an `ERROR` reading with
+  `NOT_READY`. The values do not repeat.

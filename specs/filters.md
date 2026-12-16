@@ -10,6 +10,9 @@ A filter is a pure object with no I/O.
 | `reset()` | return to the initial state |
 | `filter(source)` | wrap a `ScalarSource` |
 
+In Python a filter is also callable: `f(source)` (`__call__`) is an alias for
+`f.filter(source)`. Languages without callable objects provide `filter(source)` only.
+
 Rate changers (`Decimate`, `Resample`) return a list of `(t_ms, x)`, possibly empty. All other
 filters return one value.
 
