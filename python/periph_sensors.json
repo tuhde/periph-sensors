@@ -1,0 +1,11 @@
+{
+  "urls": [
+    ["periph_sensors/__init__.py", "periph_sensors/__init__.py"],
+    ["periph_sensors/composite.py", "periph_sensors/composite.py"],
+    ["periph_sensors/errors.py", "periph_sensors/errors.py"],
+    ["periph_sensors/filters.py", "periph_sensors/filters.py"],
+    ["periph_sensors/model.py", "periph_sensors/model.py"],
+    ["periph_sensors/source.py", "periph_sensors/source.py"]
+  ],
+  "version": "0.1.0"
+}
