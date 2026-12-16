@@ -25,4 +25,5 @@ A reading is stale when its age exceeds `stale_after`; consumers that hold readi
 
 `StuckDetector(n, epsilon=0)` wraps a `ScalarSource`. When the last `n` non-error values all
 lie within `epsilon` of each other, readings are marked `SUSPECT`. Choose `n` large enough
-that a quiet quantised sensor does not trigger it.
+that a quiet quantised sensor does not trigger it. A repeated reading
+([filters.md](filters.md#repeated-readings)) does not count as another value.

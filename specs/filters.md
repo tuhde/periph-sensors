@@ -20,6 +20,29 @@ When wrapping a source, an `ERROR` reading passes through unchanged and does not
 filter state. A NaN passed to `update` returns NaN and does not touch the state. Output
 readings keep `t_ms` and quality of the input, except where a filter sets `SUSPECT`.
 
+### Repeated readings
+
+A source with `min_interval() > 0` returns its previous reading again until the interval has
+passed. That is not a new sample. If the wrapped source has `min_interval() > 0` and a reading
+has the same `t_ms` as the previous reading the wrapper consumed, the wrapper returns its
+previous output unchanged and does not touch the filter state. The comparison is by `t_ms`,
+not by object identity. With `min_interval() == 0` every reading is a new sample, even if
+`t_ms` is equal.
+
+### Wrapped rate changers
+
+A wrapped `Decimate` or `Resample` is still a `ScalarSource`: every `read()` returns exactly
+one `Reading`.
+
+- If outputs are pending, `read()` returns the oldest and does not read the wrapped source.
+- Otherwise `read()` reads the wrapped source once and feeds the sample to the filter. If that
+  emits outputs, it returns the oldest; if it emits none, it returns `ERROR` / `NOT_READY` with
+  the input's `t_ms`. An `ERROR` input passes through unchanged.
+- An output has the emitted `t_ms`. Its quality is the worst of the samples it was computed
+  from: the `m` samples for `Decimate`, the samples it interpolates between for `Resample`.
+- Implementations without heap allocation in hot paths compute pending `Resample` outputs on
+  demand; a long gap between two samples must not need a buffer that grows with the gap.
+
 Windowed filters use the samples available while fewer than `n` have arrived. Window sizes
 are `>= 1`; invalid parameters raise at construction.
 
