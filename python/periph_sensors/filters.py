@@ -36,7 +36,7 @@ class _Filtered(ScalarSource):
     def __init__(self, filt, source):
         self._filter = filt
         self._source = source
-        self._in = None
+        self._t_ms = None
         self._out = None
 
     def quantities(self):
@@ -45,15 +45,15 @@ class _Filtered(ScalarSource):
     def read(self):
         r = self._source.read()
         # A rate-limited source repeats its previous Reading until min_interval()
-        # has passed. That is not a new sample, so it must not advance the filter.
-        if r is self._in and self._source.min_interval() > 0:
+        # has passed, recognisable by its t_ms. That is not a new sample.
+        if self._out is not None and r.t_ms == self._t_ms and self._source.min_interval() > 0:
             return self._out
         if r.quality == Quality.ERROR:
             out = r
         else:
             out = Reading(self._filter.update(r.value, r.t_ms), r.quantity, r.t_ms,
                           r.channel, r.quality, r.t_wall, r.uncertainty, r.error)
-        self._in = r
+        self._t_ms = r.t_ms
         self._out = out
         return out
 

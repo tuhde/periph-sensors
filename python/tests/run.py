@@ -173,6 +173,39 @@ def test_filter_ignores_cached_repeat():
     assert f.read().value == 301.5
 
 
+class Scripted(ps.ScalarSource):
+    """Returns a new Reading object per read() for each (value, t_ms) given."""
+
+    def __init__(self, interval, samples):
+        self.interval = interval
+        self.samples = list(samples)
+
+    def min_interval(self):
+        return self.interval
+
+    def read(self):
+        v, t = self.samples.pop(0)
+        return ps.Reading(v, T, t)
+
+
+def test_filter_repeat_is_detected_by_t_ms():
+    f = ps.Ema(0.5)(Scripted(1.0, [(1.0, 0), (3.0, 1000), (3.0, 1000), (4.0, 2000)]))
+    assert [f.read().value for _ in range(4)] == [1.0, 2.0, 2.0, 3.0]
+
+
+def test_filter_unrestricted_same_object_is_a_new_sample():
+    r = ps.Reading(3.0, T, 0)
+
+    class S(ps.ScalarSource):
+        def read(self):
+            return r
+
+    flt = ps.Ema(0.5)
+    flt.update(1.0, 0)
+    f = flt(S())
+    assert [f.read().value, f.read().value] == [2.0, 2.5]
+
+
 def test_sensor_failure_gives_error_readings():
     for exc, code in ((OSError(5), E.BUS), (ValueError("crc"), E.BUS), (RuntimeError(), E.BUS),
                       (OSError(ps.errors.ETIMEDOUT), E.TIMEOUT),
@@ -296,6 +329,12 @@ def test_poller_period():
     for period, interval, want in ((0.5, 2.0, 2000), (1.001, 0, 1001), (0.0015, 0, 2),
                                    (0.0001, 0, 1), (0.1, 0, 100)):
         assert poller(FakeSensor(interval), period, Clock())._p == want, (period, interval)
+
+
+def test_poller_long_period():
+    for s_ in (999, 1000, 3600):
+        assert poller(FakeSensor(), s_, Clock())._p == s_ * 1000, s_
+        assert poller(FakeSensor(s_), 1.0, Clock())._p == s_ * 1000, s_
 
 
 def test_poller_bad_period():

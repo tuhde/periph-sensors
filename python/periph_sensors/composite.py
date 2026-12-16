@@ -13,9 +13,8 @@ except AttributeError:
 
 
 def _period_ms(seconds):
-    ms = 1000 * seconds
-    # ceil, but not pushed up a whole ms by binary rounding (1000 * 1.001 is not 1001.0)
-    return max(1, math.ceil(ms - ms * 1e-6))
+    # The absolute 0.001 ms keeps binary rounding from adding a whole millisecond.
+    return max(1, math.ceil(1000 * seconds - 0.001))
 
 
 class Poller:
