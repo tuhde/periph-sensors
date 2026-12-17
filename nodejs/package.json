@@ -1,0 +1,33 @@
+{
+  "name": "periph-sensors",
+  "version": "0.1.0",
+  "description": "Sensor abstraction, filters and redundancy on top of the periph chip drivers",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./full": "./src/full.js",
+    "./adapters/*": "./src/adapters/*.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["src"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "peerDependencies": {
+    "periph": ">=1.7.0 <2"
+  },
+  "peerDependenciesMeta": {
+    "periph": {
+      "optional": true
+    }
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tuhde/periph-sensors.git",
+    "directory": "nodejs"
+  }
+}
