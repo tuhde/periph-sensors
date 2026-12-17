@@ -37,3 +37,19 @@ jobs:
           make -C .micropython/ports/unix submodules
           make -C .micropython/ports/unix -j4
       - run: .micropython/ports/unix/build-standard/micropython python/tests/run.py
+
+  cpp:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both ends of the supported range, periph >=1.7,<2.
+        periph: [v1.7.0, v1.8.0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: tuhde/Periph
+          ref: ${{ matrix.periph }}
+          path: .periph
+      - run: PERIPH_DIR="$PWD/.periph" cpp/tests/run.sh
