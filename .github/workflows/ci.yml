@@ -53,3 +53,29 @@ jobs:
           ref: ${{ matrix.periph }}
           path: .periph
       - run: PERIPH_DIR="$PWD/.periph" cpp/tests/run.sh
+
+  rust:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both ends of the supported range, periph >=1.7,<2.
+        periph: ["1.7.0", "1.8.0"]
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add riscv32imc-unknown-none-elf
+      - run: cargo generate-lockfile && cargo update -p periph --precise ${{ matrix.periph }}
+      - name: Core and golden vectors, f64
+        run: cargo test --features full,std
+      - name: Core and golden vectors, f32
+        run: cargo test --features full,std,float32 --tests --lib
+      - name: Adapters against the periph drivers
+        run: cargo test --features periph,std --all-targets
+      - name: no_std
+        run: |
+          cargo build --lib --target riscv32imc-unknown-none-elf
+          cargo build --lib --target riscv32imc-unknown-none-elf --features full,float32
+          cargo build --lib --target riscv32imc-unknown-none-elf --features periph
