@@ -4,8 +4,8 @@ A sensor abstraction and signal-processing layer on top of the
 [`periph`](https://github.com/tuhde/Periph) chip drivers: one interface for every sensor,
 SI measurements with timestamps and quality flags, reusable filters and redundant sensors.
 
-**Status:** the Python Minimal and Full stages and the `periph` adapters are implemented in
-[`python/`](python/). There is no release yet. The tests run without hardware, see
+**Status:** the Minimal and Full stages and the `periph` adapters are implemented in Python
+([`python/`](python/)) and C++ ([`cpp/`](cpp/)). There is no release yet. The tests run without hardware, see
 [TESTING.md](TESTING.md); the adapters have not been tested on real chips.
 
 ## Python
@@ -60,6 +60,56 @@ The temperature, accelerometer, gyroscope, magnetometer and imu manifests also i
 which provides the image and vector source types.
 
 RAM use on RP2040 has not been measured yet.
+
+## C++
+
+Header-only C++14 without heap allocation. Add `cpp/src` to the include path and include
+`periph_sensors.h` (Minimal) or `periph_sensors_full.h`. Window sizes and source counts are
+template arguments. Values are `double`, or `float` with `-DPERIPH_SENSORS_FLOAT32`. Wrong
+arguments throw `std::invalid_argument`, or abort if exceptions are disabled.
+
+The adapter headers load no drivers: include the `periph` header of the chip as well.
+
+```cpp
+#include <chips/humidity/SHT31.h>
+#include <periph_sensors.h>
+#include <periph_sensors/adapters/humidity.h>
+
+using namespace periph_sensors;
+
+adapters::humidity::Sht31Source sensor(i2c);  // a periph I2CConnection
+Reading r = sensor.channel(Quantity::TEMPERATURE).read();
+if (r.quality == Quality::OK) show(celsius(r.scalar()));
+```
+
+Notes on the adapters:
+
+- Many `periph` drivers report a failed transfer only through `Connection::ok()`. A source
+  constructed on a connection detects this by itself. If you construct the driver, construct
+  it on an `adapters::Probe` and pass both, or such failures go unnoticed (and the LPS22DF
+  driver blocks forever); see `adapters/detail.h`.
+- Some `periph` drivers call `abort()` in their constructor if the chip does not answer, for
+  example BMP085, MPU6050, TMP117 and VL53L0X. A source cannot prevent that. Once constructed,
+  a chip that disappears gives `ERROR` readings like any other.
+- The magnetometers of ICM20948, MPU9250 and MPU9255 are exposed by `Icm20948MagSource`,
+  `Mpu9250MagSource` and `Mpu9255MagSource`, which take a Full driver with `enable_mag()` called.
+
+See [`cpp/examples/`](cpp/examples/): `minimal.cpp`, `complete.cpp` and `demo.cpp`. All three run
+without hardware; the latter two need `periph`'s headers on the include path.
+
+### Footprint
+
+Linked size minus that of an empty program, without `periph`: arm-none-eabi-g++ 14.2, `-Os`,
+newlib-nano, `--gc-sections`, no exceptions or RTTI, `-DPERIPH_SENSORS_FLOAT32`, with `abort`,
+`operator delete` and `__cxa_pure_virtual` stubbed as embedded frameworks do. RAM is static
+(`.data` + `.bss`) and does not include stack. No heap is used.
+
+| Program | Cortex-M0+ (RP2040) flash | RAM | Cortex-M4F flash | RAM |
+|---|---:|---:|---:|---:|
+| Minimal: one source, `Ema`, `Median<5>`, `Poller` | 12 348 B | 828 B | 3 360 B | 828 B |
+| Full: three sources, `Ema`, `Median<5>`, `Hampel<7>`, `StuckDetector<10>`, `RedundantSensor<3>`, `Scheduler<2>` | 17 876 B | 688 B | 7 588 B | 688 B |
+
+The Cortex-M0+ has no FPU, so its flash numbers include the soft-float routines.
 
 ## More
 
