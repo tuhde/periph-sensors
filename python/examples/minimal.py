@@ -1,6 +1,6 @@
 """Smooth a temperature reading once per period. Needs no hardware.
 
-MockSource stands in for a real sensor; the periph adapters come in a later stage.
+MockSource stands in for a real sensor; complete.py and demo.py show the periph adapters.
 """
 
 from periph_sensors import Ema, MockSource, Poller, Quantity, celsius, kelvin

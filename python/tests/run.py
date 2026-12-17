@@ -10,6 +10,7 @@ import sys
 
 HERE = __file__.rsplit("/", 1)[0] if "/" in __file__ else "."
 sys.path.insert(0, HERE + "/..")
+sys.path.insert(1, HERE)
 
 import periph_sensors as ps  # noqa: E402
 from periph_sensors import composite, model  # noqa: E402
@@ -713,6 +714,8 @@ def test_scheduler_arguments():
     s.add(FakeSensor(), 1, print)
     raises(ValueError, s.add, FakeSensor(), 1, print)
 
+
+from test_adapters import *  # noqa: E402,F401,F403
 
 failed = 0
 tests = sorted(k for k in globals() if k.startswith("test_"))
