@@ -1,10 +1,6 @@
 package sensors
 
-import (
-	"context"
-	"errors"
-	"os"
-)
+import "errors"
 
 // ErrorCode is the uniform reason a reading has quality Error.
 type ErrorCode uint8
@@ -50,19 +46,23 @@ func FromError(err error) ErrorCode {
 	if err == nil {
 		return NoError
 	}
-	var code ErrorCode
-	if errors.As(err, &code) {
-		return code
-	}
-	if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-		return Timeout
-	}
-	var t interface{ Timeout() bool }
-	if errors.As(err, &t) && t.Timeout() {
-		return Timeout
-	}
-	if errors.Is(err, errors.ErrUnsupported) {
-		return NotSupported
+	// Walked by hand: errors.As needs reflection, which is large on microcontrollers.
+	// os.ErrDeadlineExceeded and context.DeadlineExceeded both have a Timeout method.
+	for e := err; e != nil; {
+		if code, ok := e.(ErrorCode); ok {
+			return code
+		}
+		if t, ok := e.(interface{ Timeout() bool }); ok && t.Timeout() {
+			return Timeout
+		}
+		if e == errors.ErrUnsupported {
+			return NotSupported
+		}
+		u, ok := e.(interface{ Unwrap() error })
+		if !ok {
+			break
+		}
+		e = u.Unwrap()
 	}
 	return Bus
 }

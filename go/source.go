@@ -1,9 +1,6 @@
 package sensors
 
-import (
-	"errors"
-	"fmt"
-)
+import "errors"
 
 // Source is what all sensors and sources have in common.
 type Source interface {
@@ -84,6 +81,10 @@ func (s *BaseSensor) Init(keys []Key, minInterval float64, clock func() int64, m
 		last: make([]Reading, len(keys)), out: make([]Reading, len(keys))}
 }
 
+// SetClock replaces the clock that stamps readings and times MinInterval. clock returns
+// milliseconds.
+func (s *BaseSensor) SetClock(clock func() int64) { s.clock = clock }
+
 // Quantities implements Source.
 func (s *BaseSensor) Quantities() []Key { return s.keys }
 
@@ -133,7 +134,7 @@ func (s *BaseSensor) index(q Quantity, channel string) (int, error) {
 			return i, nil
 		}
 	}
-	return 0, fmt.Errorf("periph-sensors: sensor does not provide %s %q", q, channel)
+	return 0, errors.New("periph-sensors: sensor does not provide " + q.String() + " \"" + channel + "\"")
 }
 
 // Channel returns a source for one scalar (quantity, channel) of the sensor. All channels
@@ -218,7 +219,7 @@ func NewMockSource(q Quantity, channel string, values ...any) (*MockSource, erro
 			}
 			m.values[i].code = v
 		default:
-			return nil, fmt.Errorf("periph-sensors: unsupported mock value of type %T", raw)
+			return nil, errors.New("periph-sensors: a mock value must be a float64, float32, int or ErrorCode")
 		}
 	}
 	return m, nil

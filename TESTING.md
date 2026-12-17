@@ -12,6 +12,13 @@ All tests run on a host without hardware.
 | Rust, core and golden vectors (float64) | `cd rust && cargo test --features full,std` |
 | Rust, core and golden vectors (float32) | `cd rust && cargo test --features full,std,float32 --tests --lib` |
 | Rust, additionally the adapters against the `periph` drivers | `cd rust && cargo test --features periph,std --all-targets` |
+| Go, core, golden vectors and adapters (float64) | `cd go && go test ./...` |
+| Go, the same in float32 | `cd go && go test -tags periph_sensors_float32 ./...` |
+
+The Go adapter tests run every source on a stub driver, and a few on the real drivers with
+`periph`'s mock connection. `periph` has no `go/v*` tags; select a release by its commit, for
+example `go get github.com/tuhde/Periph/go@ee7fa3f036d2` for 1.8.0. CI does not build with
+TinyGo.
 
 The Rust adapter tests build against `periph` from crates.io; select a version with
 `cargo update -p periph --precise 1.7.0`. They construct the sources on a fake bus, disconnect

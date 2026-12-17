@@ -5,7 +5,8 @@ A sensor abstraction and signal-processing layer on top of the
 SI measurements with timestamps and quality flags, reusable filters and redundant sensors.
 
 **Status:** the Minimal and Full stages and the `periph` adapters are implemented in Python
-([`python/`](python/)), C++ ([`cpp/`](cpp/)) and Rust ([`rust/`](rust/)). There is no release yet. The tests run without hardware, see
+([`python/`](python/)), C++ ([`cpp/`](cpp/)), Rust ([`rust/`](rust/)) and Go / TinyGo
+([`go/`](go/)). There is no release yet. The tests run without hardware, see
 [TESTING.md](TESTING.md); the adapters have not been tested on real chips.
 
 ## Python
@@ -181,6 +182,70 @@ Stack is not included.
 | `StuckDetector<_, 10>`, without its source | 104 B |
 | `RedundantSensor<_, _, 3>`, sources as `&mut dyn ScalarSource` | 112 B |
 | `Scheduler<_, _, 2>` | 76 B |
+
+## Go and TinyGo
+
+The module is `github.com/tuhde/periph-sensors/go`:
+
+| Package | Content |
+|---|---|
+| `.../go` (package `sensors`) | Minimal: sources, `Ema`, `Median`, `Poller` |
+| `.../go/full` | the other filters, fixed-point filters, `RedundantSensor`, `DerivedSensor`, `Scheduler`, `StuckDetector` |
+| `.../go/adapters/<category>` | the sources for the `periph` drivers; only these import `periph` |
+
+Buffers are allocated in the constructors; reading a source and updating a filter do not
+allocate (the `periph` drivers themselves may). Values are `float64`, or `float32` with
+`-tags periph_sensors_float32`.
+
+```go
+import (
+	sensors "github.com/tuhde/periph-sensors/go"
+	"github.com/tuhde/periph-sensors/go/adapters/humidity"
+)
+
+sensor, err := humidity.NewSht31Source(conn) // a periph connection.Connection
+if err != nil {
+	return err
+}
+temp, err := sensor.Channel(sensors.Temperature, "")
+if err != nil {
+	return err
+}
+if r := temp.Read(); r.Quality == sensors.OK {
+	fmt.Println(sensors.Celsius(r.Value))
+}
+```
+
+Notes:
+
+- `periph` has no `go/v*` tags, so `go.mod` requires it by pseudo-version. The minimum is the
+  commit of `periph` 1.7.0; 1.8.0 is tested as well.
+- Every adapter has a second constructor, `New<Chip>SourceFromDriver`, which wraps an existing
+  Minimal or Full driver.
+- `periph`'s ENS160 driver returns an error until its output is valid, so the source reports
+  `NotReady` during warm-up and initial start-up, where the spec asks for `Suspect`.
+- Driver timeouts are reported as `Timeout` where `periph` exports the error value, otherwise
+  as `Bus`.
+- The magnetometers of ICM20948, MPU9250 and MPU9255 are exposed by
+  `NewIcm20948MagSourceFromDriver`, `NewMpu9250MagSourceFromDriver` and
+  `NewMpu9255MagSourceFromDriver`, which take a Full driver with `EnableMag` called.
+
+See [`go/examples/`](go/examples/): `minimal`, `complete` and `demo`, run with
+`go run ./examples/<name>` from `go/`. All three run without hardware.
+
+### Footprint
+
+Linked size minus that of an empty program, without `periph`: TinyGo 0.41.1, `-opt=z`,
+`-panic=trap`, `-scheduler=none`, `-tags periph_sensors_float32`. Flash includes the runtime
+support the program pulls in, such as soft-float routines for `float64` time arithmetic.
+
+| Program | Cortex-M0+ (`pico`) flash | static RAM | Cortex-M4F (`feather-m4`) flash | static RAM |
+|---|---:|---:|---:|---:|
+| Minimal: one source, `Ema`, `Median` of 5, `Poller` | 14 548 B | 96 B | 13 812 B | 96 B |
+| Full: three sources, `Ema`, `Median` of 5, `Hampel` of 7, `StuckDetector` of 10, `RedundantSensor` of 3, `Scheduler` of 2 | 23 072 B | 96 B | 21 736 B | 96 B |
+
+Sources, filters and their windows live on the heap, allocated once at construction; static
+RAM does not include them or the stack.
 
 ## More
 
