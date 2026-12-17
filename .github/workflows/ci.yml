@@ -138,3 +138,27 @@ jobs:
           PERIPH_SENSORS_REQUIRE_PERIPH: "1"
       - name: Examples
         run: for e in minimal complete demo; do node "examples/$e.js"; done
+
+  jvm:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both ends of the supported range, periph >=1.7,<2.
+        periph: ["1.7.0", "1.8.0"]
+    defaults:
+      run:
+        working-directory: jvm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Core, golden vectors and adapters
+        run: mvn -B test -Dperiph.version=${{ matrix.periph }}
+      - name: Examples
+        run: examples/run.sh
+        env:
+          PERIPH_VERSION: ${{ matrix.periph }}

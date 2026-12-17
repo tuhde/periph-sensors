@@ -6,7 +6,8 @@ SI measurements with timestamps and quality flags, reusable filters and redundan
 
 **Status:** the Minimal and Full stages and the `periph` adapters are implemented in Python
 ([`python/`](python/)), C++ ([`cpp/`](cpp/)), Rust ([`rust/`](rust/)), Go / TinyGo
-([`go/`](go/)) and Node.js ([`nodejs/`](nodejs/)). There is no release yet. The tests run without hardware, see
+([`go/`](go/)), Node.js ([`nodejs/`](nodejs/)) and on the JVM ([`jvm/`](jvm/)). There is no
+release yet. The tests run without hardware, see
 [TESTING.md](TESTING.md); the adapters have not been tested on real chips.
 
 ## Python
@@ -297,14 +298,79 @@ There is no flash limit to meet on the platforms that run Node.js. The npm packa
 `periph-sensors` and about 490 KiB for `periph-sensors/full` (Node 20.19, x86-64, after garbage
 collection).
 
+## JVM
+
+The Maven artifact `it.uhde:periph-sensors` is a Java library for Java 25 or newer, the version
+`periph` requires. Until it is released, build and install it with `mvn install` in `jvm/`.
+`periph` is an optional dependency, needed only for the adapters; declare it yourself:
+
+```xml
+<dependency>
+    <groupId>it.uhde</groupId>
+    <artifactId>periph-sensors</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+</dependency>
+<dependency>
+    <groupId>it.uhde</groupId>
+    <artifactId>periph-java</artifactId>
+    <version>1.8.0</version> <!-- 1.7 or newer, below 2 -->
+</dependency>
+<dependency>
+    <groupId>it.uhde</groupId>
+    <artifactId>periph-connection</artifactId>
+    <version>1.8.0</version>
+</dependency>
+```
+
+| Package | Content |
+|---|---|
+| `it.uhde.periph.sensors` | Minimal: sources, `Ema`, `Median`, `Poller` |
+| `it.uhde.periph.sensors.full` | the other filters, fixed-point filters, `RedundantSensor`, `DerivedSensor`, `Scheduler`, `StuckDetector`, vector and image channels |
+| `it.uhde.periph.sensors.adapters.<category>` | the sources for the `periph` drivers |
+
+```java
+import it.uhde.periph.connection.I2CConnection;
+import it.uhde.periph.sensors.Quality;
+import it.uhde.periph.sensors.Quantity;
+import it.uhde.periph.sensors.Reading;
+import it.uhde.periph.sensors.Units;
+import it.uhde.periph.sensors.adapters.humidity.Sht31Source;
+
+var sensor = Sht31Source.create(new I2CConnection(1, 0x44)); // or new Sht31Source(driver)
+Reading r = sensor.channel(Quantity.TEMPERATURE).read();
+if (r.quality() == Quality.OK) System.out.println(Units.celsius(r.value()));
+```
+
+Notes:
+
+- Use the library on the class path. `periph-java` 1.8.0's module descriptor does not export
+  some of its driver packages (among them `humidity` and `gas`), so those drivers cannot be
+  used from the module path.
+- `Sensor.read()` returns all readings of one measurement. A single scalar comes from
+  `sensor.channel(...)`, vectors and images from `Channels.vector(...)` and `Channels.image(...)`.
+- `periph` drivers report timeouts as plain `IOException`s. They are recognised as `TIMEOUT` by
+  their message; other driver exceptions are `BUS`.
+- `periph`'s ENS160 driver throws until its output is valid, so the source reports `NOT_READY`
+  during warm-up and initial start-up, where the spec asks for `SUSPECT`.
+- The LPS22DF driver polls its data-ready bit without a timeout. A chip that answers but never
+  sets the bit blocks `read()`.
+- The magnetometers of ICM20948, MPU9250 and MPU9255 are exposed when the source wraps a Full
+  driver on which `enableMag` was called.
+
+See [`jvm/examples/`](jvm/examples/): `Minimal.java`, `Complete.java` and `Demo.java`, run with
+`jvm/examples/run.sh`. All three run without hardware.
+
+### Footprint
+
+There is no flash limit to meet on the platforms that run a JVM. The jar, without `periph`, is
+197 kB: about 19 kB of compressed classes for Minimal, 36 kB for Full and 109 kB for the 97
+adapters. Classes are loaded on first use, so unused adapters cost no memory.
+
 ## More
 
 - Specifications: [`specs/`](specs/)
 - Shared filter test vectors: [`testvectors/`](testvectors/)
 - Tracking: [GitHub issues](https://github.com/tuhde/periph-sensors/issues)
-
-Planned languages: Python (MicroPython, CircuitPython, Linux), C++, Rust, Go/TinyGo,
-Node.js, JVM.
 
 ## License
 
