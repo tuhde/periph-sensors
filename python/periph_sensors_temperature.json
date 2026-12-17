@@ -1,0 +1,11 @@
+{
+  "urls": [
+    ["periph_sensors/adapters/__init__.py", "periph_sensors/adapters/__init__.py"],
+    ["periph_sensors/adapters/_base.py", "periph_sensors/adapters/_base.py"],
+    ["periph_sensors/adapters/temperature.py", "periph_sensors/adapters/temperature.py"]
+  ],
+  "deps": [
+    ["github:tuhde/periph-sensors/python/periph_sensors_full.json", "latest"]
+  ],
+  "version": "0.1.0"
+}
