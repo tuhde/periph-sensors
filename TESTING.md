@@ -14,6 +14,12 @@ All tests run on a host without hardware.
 | Rust, additionally the adapters against the `periph` drivers | `cd rust && cargo test --features periph,std --all-targets` |
 | Go, core, golden vectors and adapters (float64) | `cd go && go test ./...` |
 | Go, the same in float32 | `cd go && go test -tags periph_sensors_float32 ./...` |
+| Node.js, core, golden vectors and adapters on stub drivers | `cd nodejs && npm test` |
+| Node.js, additionally the adapters against the `periph` drivers | `cd nodejs && npm install --no-save --no-package-lock --ignore-scripts periph@1.8.0 && npm test` |
+
+The Node.js tests need Node 18 or newer. The tests against the drivers are skipped while `periph`
+is not installed, unless `PERIPH_SENSORS_REQUIRE_PERIPH` is set. They include constructing every
+source on a connection that fails every transfer.
 
 The Go adapter tests run every source on a stub driver, and a few on the real drivers with
 `periph`'s mock connection. `periph` has no `go/v*` tags; select a release by its commit, for

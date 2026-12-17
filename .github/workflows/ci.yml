@@ -110,3 +110,31 @@ jobs:
         run: go test -tags periph_sensors_float32 ./...
       - name: Examples
         run: for e in minimal complete demo; do go run "./examples/$e"; done
+
+  nodejs:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both ends of the supported range, periph >=1.7,<2, and of the Node.js versions.
+        include:
+          - periph: "1.7.0"
+            node: "18"
+          - periph: "1.8.0"
+            node: "22"
+    defaults:
+      run:
+        working-directory: nodejs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # Only periph's drivers and mock connection are used, so its native modules are not built.
+      - run: npm install --no-save --no-package-lock --ignore-scripts periph@${{ matrix.periph }}
+      - name: Core, golden vectors and adapters
+        run: npm test
+        env:
+          PERIPH_SENSORS_REQUIRE_PERIPH: "1"
+      - name: Examples
+        run: for e in minimal complete demo; do node "examples/$e.js"; done

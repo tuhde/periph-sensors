@@ -5,8 +5,8 @@ A sensor abstraction and signal-processing layer on top of the
 SI measurements with timestamps and quality flags, reusable filters and redundant sensors.
 
 **Status:** the Minimal and Full stages and the `periph` adapters are implemented in Python
-([`python/`](python/)), C++ ([`cpp/`](cpp/)), Rust ([`rust/`](rust/)) and Go / TinyGo
-([`go/`](go/)). There is no release yet. The tests run without hardware, see
+([`python/`](python/)), C++ ([`cpp/`](cpp/)), Rust ([`rust/`](rust/)), Go / TinyGo
+([`go/`](go/)) and Node.js ([`nodejs/`](nodejs/)). There is no release yet. The tests run without hardware, see
 [TESTING.md](TESTING.md); the adapters have not been tested on real chips.
 
 ## Python
@@ -246,6 +246,56 @@ support the program pulls in, such as soft-float routines for `float64` time ari
 
 Sources, filters and their windows live on the heap, allocated once at construction; static
 RAM does not include them or the stack.
+
+## Node.js
+
+The package `periph-sensors` is CommonJS for Node 18 or newer. `periph` is an optional peer
+dependency, `>=1.7, <2`, needed only for constructing drivers.
+
+| Module | Content |
+|---|---|
+| `periph-sensors` | Minimal: sources, `Ema`, `Median`, `Poller` |
+| `periph-sensors/full` | Minimal, plus the other filters, fixed-point filters, `RedundantSensor`, `DerivedSensor`, `Scheduler`, `StuckDetector` |
+| `periph-sensors/adapters/<category>` | the sources for the `periph` drivers |
+
+Everything that measures is asynchronous: `read()` returns a promise, and a `Poller` is an async
+iterator.
+
+```js
+const { Quantity, Quality, celsius } = require('periph-sensors');
+const { Sht31Source } = require('periph-sensors/adapters/humidity');
+
+const sensor = await Sht31Source.create(connection); // a periph I2C connection
+const reading = await sensor.channel(Quantity.TEMPERATURE).read();
+if (reading.quality === Quality.OK) console.log(celsius(reading.value));
+```
+
+Notes on the adapters:
+
+- `await <Source>.create(connection, { driverArgs })` constructs the driver, waits for its
+  initialisation and rejects if that fails. `new <Source>(driver)` wraps a driver that is already
+  initialised. Chips with two addresses take the second connection in `driverArgs` (LSM303,
+  VEML6070).
+- Many `periph` drivers start their initialisation in the constructor without awaiting it, so
+  constructing them directly on a chip that does not answer can end the process with an
+  unhandled promise rejection. `create()` catches this by wrapping the drivers' private init
+  methods.
+- `periph`'s ENS160 driver throws until its output is valid, so the source reports `NOT_READY`
+  during warm-up and initial start-up, where the spec asks for `SUSPECT`.
+- `periph` drivers report timeouts as plain `Error`s. They are recognised as `TIMEOUT` by their
+  message; other driver errors are `BUS`.
+- The magnetometers of ICM20948, MPU9250 and MPU9255 are exposed when the source wraps a Full
+  driver on which `enableMag()` was called.
+
+See [`nodejs/examples/`](nodejs/examples/): `minimal.js`, `complete.js` and `demo.js`, run with
+`node examples/<name>.js` from `nodejs/`. All three run without hardware.
+
+### Footprint
+
+There is no flash limit to meet on the platforms that run Node.js. The npm package without
+`periph` is 21 kB packed and 74 kB unpacked. Loading it adds about 190 KiB of V8 heap for
+`periph-sensors` and about 490 KiB for `periph-sensors/full` (Node 20.19, x86-64, after garbage
+collection).
 
 ## More
 
