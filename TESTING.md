@@ -16,6 +16,11 @@ All tests run on a host without hardware.
 | Go, the same in float32 | `cd go && go test -tags periph_sensors_float32 ./...` |
 | Node.js, core, golden vectors and adapters on stub drivers | `cd nodejs && npm test` |
 | Node.js, additionally the adapters against the `periph` drivers | `cd nodejs && npm install --no-save --no-package-lock --ignore-scripts periph@1.8.0 && npm test` |
+| JVM, core, golden vectors and adapters | `cd jvm && mvn test` |
+| JVM, the same against another `periph` release | `cd jvm && mvn test -Dperiph.version=1.7.0` |
+
+The JVM tests need JDK 25 and Maven. They run every adapter on a stub driver, and construct every
+source on the real driver with a connection that fails every transfer.
 
 The Node.js tests need Node 18 or newer. The tests against the drivers are skipped while `periph`
 is not installed, unless `PERIPH_SENSORS_REQUIRE_PERIPH` is set. They include constructing every
