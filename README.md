@@ -5,7 +5,7 @@ A sensor abstraction and signal-processing layer on top of the
 SI measurements with timestamps and quality flags, reusable filters and redundant sensors.
 
 **Status:** the Minimal and Full stages and the `periph` adapters are implemented in Python
-([`python/`](python/)) and C++ ([`cpp/`](cpp/)). There is no release yet. The tests run without hardware, see
+([`python/`](python/)), C++ ([`cpp/`](cpp/)) and Rust ([`rust/`](rust/)). There is no release yet. The tests run without hardware, see
 [TESTING.md](TESTING.md); the adapters have not been tested on real chips.
 
 ## Python
@@ -110,6 +110,77 @@ newlib-nano, `--gc-sections`, no exceptions or RTTI, `-DPERIPH_SENSORS_FLOAT32`,
 | Full: three sources, `Ema`, `Median<5>`, `Hampel<7>`, `StuckDetector<10>`, `RedundantSensor<3>`, `Scheduler<2>` | 17 876 B | 688 B | 7 588 B | 688 B |
 
 The Cortex-M0+ has no FPU, so its flash numbers include the soft-float routines.
+
+## Rust
+
+The crate `periph-sensors` is `no_std` and does not allocate. Until it is released, depend on it
+by git:
+
+```toml
+periph-sensors = { git = "https://github.com/tuhde/periph-sensors", features = ["periph"] }
+```
+
+| Feature | Adds |
+|---|---|
+| (none) | Minimal: sources, `Ema`, `Median`, pollers |
+| `full` | the other filters, fixed-point filters, `RedundantSensor`, `DerivedSensor`, `Scheduler`, `StuckDetector` |
+| `periph` | the adapters on the `periph` crate, `>=1.7, <2`; implies `full` |
+| `std` | `StdClock`, `StdSleep` |
+| `float32` | `f32` instead of `f64` values |
+
+Window sizes and source counts are const generics. Wrong arguments return `ConfigError`.
+
+```rust
+use core::cell::RefCell;
+use periph_sensors::adapters::humidity::Sht31Source;
+use periph_sensors::{celsius, Quantity, ScalarSource, SensorCell};
+
+// An embedded-hal 1.0 I2c and DelayNs, and a closure returning milliseconds.
+let sensor = RefCell::new(Sht31Source::new(i2c, 0x44, delay, || millis())?);
+let reading = sensor.channel(Quantity::Temperature, "")?.read();
+let t = celsius(reading.value);
+```
+
+Notes on the adapters:
+
+- Some `periph` drivers panic if the chip does not identify itself during construction:
+  ADXL345, ADXL362, BMA150, BMA180, ENS160, FXAS21002C, FXOS8700, LIS3DH, LPS28DFW, LSM303,
+  MMA8451Q, MPU6050, MPU9250, MPU9255 (BMP085/BMP180 on invalid calibration data). A source
+  cannot prevent that. Once constructed, a failing bus gives `Error` readings.
+- The LPS22DF driver polls its data-ready bit without a timeout. A chip that answers but never
+  sets the bit blocks `read()`.
+- `periph`'s ENS160 driver panics when it is read before its output is valid, so the source
+  reports `NotReady` during warm-up and initial start-up, where the spec asks for `Suspect`.
+- The magnetometers of ICM20948, MPU9250 and MPU9255 are exposed by `Icm20948MagSource`,
+  `Mpu9250MagSource` and `Mpu9255MagSource`, which take a Full driver.
+- The MLX90640 image is available through `Mlx90640Source::image()`. The source holds the image
+  buffer (6 kB, or 3 kB with `float32`).
+- DHT11 is `Dht11Source` for pin-based drivers on bare metal and `Dht11LinuxSource` with `std`.
+  Neither is covered by the tests beyond compiling.
+
+See [`rust/examples/`](rust/examples/): `minimal.rs` (`--features std`), `complete.rs` and
+`demo.rs` (`--features periph,std`). All three run without hardware.
+
+### Footprint
+
+Linked size minus that of an empty program, without `periph`: stable Rust, `opt-level = "z"`,
+LTO, `panic = "abort"`, feature `float32`. No heap is used. There is no static RAM besides the
+objects the program creates; their sizes are listed below and are the same on both targets.
+Stack is not included.
+
+| Program | riscv32imc (ESP32-C3, no FPU) flash | riscv32imafc (FPU) flash |
+|---|---:|---:|
+| Minimal: one source, `Ema`, `Median<5>`, `Poller` | 6 381 B | 4 439 B |
+| Full: three sources, `Ema`, `Median<5>`, `Hampel<7>`, `StuckDetector<10>`, `RedundantSensor<3>`, `Scheduler<2>` | 15 344 B | 11 822 B |
+
+| Object | RAM |
+|---|---:|
+| `Ema` | 12 B |
+| `Median<5>` | 32 B |
+| `Hampel<7>` | 52 B |
+| `StuckDetector<_, 10>`, without its source | 104 B |
+| `RedundantSensor<_, _, 3>`, sources as `&mut dyn ScalarSource` | 112 B |
+| `Scheduler<_, _, 2>` | 76 B |
 
 ## More
 

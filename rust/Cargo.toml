@@ -1,0 +1,43 @@
+[package]
+name = "periph-sensors"
+version = "0.1.0"
+edition = "2021"
+description = "Sensor abstraction, filters and redundancy on top of the periph chip drivers"
+license = "MIT"
+repository = "https://github.com/tuhde/periph-sensors"
+keywords = ["sensor", "embedded", "no-std", "filters", "embedded-hal"]
+categories = ["embedded", "no-std"]
+
+[features]
+default = []
+# Full stage: all other filters, fixed point, vector and image sources, composites, health.
+full = []
+# Sources for the periph chip drivers.
+periph = ["full", "dep:periph", "dep:embedded-hal"]
+# System clock and sleep; with `periph`, also the Linux DHT11 source.
+std = ["periph?/std"]
+# Measured values are f32 instead of f64.
+float32 = []
+
+[dependencies]
+embedded-hal = { version = "1.0", optional = true }
+periph = { version = ">=1.7, <2", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[[example]]
+name = "minimal"
+required-features = ["std"]
+
+[[example]]
+name = "complete"
+required-features = ["std", "periph"]
+
+[[example]]
+name = "demo"
+required-features = ["std", "periph"]
+
+[package.metadata.docs.rs]
+all-features = false
+features = ["full", "periph"]
