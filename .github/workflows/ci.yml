@@ -79,3 +79,34 @@ jobs:
           cargo build --lib --target riscv32imc-unknown-none-elf
           cargo build --lib --target riscv32imc-unknown-none-elf --features full,float32
           cargo build --lib --target riscv32imc-unknown-none-elf --features periph
+
+  go:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both ends of the supported range, periph >=1.7,<2. periph has no go/v* tags, so
+        # its releases are addressed by commit.
+        include:
+          - periph: v1.7.0
+            commit: 95a190b4672f62dbb35a8f633717af280cd6e460
+          - periph: v1.8.0
+            commit: ee7fa3f036d281d4694271e105e773cad5d636e8
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: go/go.sum
+      - run: test -z "$(gofmt -l .)"
+      - run: go get github.com/tuhde/Periph/go@${{ matrix.commit }}
+      - run: go vet ./...
+      - name: Core, golden vectors and adapters, float64
+        run: go test ./...
+      - name: Core, golden vectors and adapters, float32
+        run: go test -tags periph_sensors_float32 ./...
+      - name: Examples
+        run: for e in minimal complete demo; do go run "./examples/$e"; done
